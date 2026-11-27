@@ -176,6 +176,7 @@ export default function Compras({
         id: Date.now() + 10,
         proveedor: proveedor.trim(),
         concepto: `Compra: ${concepto.trim()} (${tipoGasto === "gasto" ? "Gasto Gral." : tipoGasto === "herramienta" ? "Herramienta" : "Insumo"})`,
+        origen: { modulo: "compra", id: purchaseId },
         total: totalVal,
         saldo: totalVal,
         fecha: new Date(fecha).toISOString(),

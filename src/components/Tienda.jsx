@@ -269,6 +269,7 @@ export default function Tienda({
           telefono: checkoutOrder.telefono || "",
           nit: checkoutNit.trim() || "C/F",
           concepto: `Tienda Ticket #${checkoutOrder.id}`,
+          origen: { modulo: "tienda", id: checkoutOrder.id },
           total: creditAmount,
           saldo: creditAmount,
           fecha: new Date().toISOString(),

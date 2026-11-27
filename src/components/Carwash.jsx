@@ -936,6 +936,7 @@ export default function Carwash({
           telefono: checkoutOrder.telefono || "",
           nit: checkoutNit.trim() || "C/F",
           concepto: `Carwash Orden #${checkoutOrder.id} - ${checkoutOrder.tipo} (${checkoutOrder.vehiculo?.placa || "Auto"})`,
+          origen: { modulo: "carwash", id: checkoutOrder.id },
           total: creditAmount,
           saldo: creditAmount,
           fecha: new Date().toISOString(),

@@ -194,6 +194,7 @@ export default function Cafeteria({
           telefono: checkoutOrder.telefono || "",
           nit: checkoutNit.trim() || "C/F",
           concepto: `Cafetería Ticket #${checkoutOrder.id}`,
+          origen: { modulo: "cafeteria", id: checkoutOrder.id },
           total: creditAmount,
           saldo: creditAmount,
           fecha: new Date().toISOString(),

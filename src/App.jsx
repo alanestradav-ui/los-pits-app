@@ -3197,6 +3197,11 @@ export default function App() {
             ordenes={ordenes}
             setOrdenes={setOrdenesUI}
             setCompras={setComprasUI}
+            carwash={carwash}
+            cafeteriaSales={cafeteriaSales}
+            tiendaSales={tiendaSales}
+            parkingHistory={parkingHistory}
+            compras={compras}
           />
         )}
 

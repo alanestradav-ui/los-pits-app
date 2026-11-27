@@ -2694,6 +2694,7 @@ export default function Taller({
           telefono: checkoutOrder.telefono || "",
           nit: checkoutNit.trim() || "C/F",
           concepto: `Taller Orden #${checkoutOrder.id} - ${formatVehicleText(checkoutOrder.vehiculo)}`,
+          origen: { modulo: "taller", id: checkoutOrder.id },
           total: creditAmount,
           saldo: creditAmount,
           fecha: new Date().toISOString(),

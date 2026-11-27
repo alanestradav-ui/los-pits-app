@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { formatMoney, formatDate } from "../utils/storage";
 import { getExternalJobs } from "../utils/workshopCalc";
+import DetalleOrigenCuenta, { resolverOrigenCuenta } from "./DetalleOrigenCuenta";
 
 export default function Cuentas({
   cuentasPorCobrar = [],
@@ -26,10 +27,42 @@ export default function Cuentas({
   softDelete,
   ordenes = [],
   setOrdenes,
-  setCompras
+  setCompras,
+  carwash = [],
+  cafeteriaSales = [],
+  tiendaSales = [],
+  parkingHistory = [],
+  compras = []
 }) {
   const [activeSubTab, setActiveSubTab] = useState("cobrar"); // 'cobrar', 'pagar' or 'externos'
   const isAdmin = String(usuarioActual?.rol || usuarioActual?.role || "").toLowerCase().includes("admin");
+
+  // 📄 Detalle del documento de origen (orden de taller, carwash, consumo, compra...)
+  const [detalleCuenta, setDetalleCuenta] = useState(null); // { cuenta, tipo }
+  const fuentesOrigen = { ordenes, carwash, cafeteriaSales, tiendaSales, parkingHistory, compras };
+  const resumenOrigen = (cuenta, tipo) => {
+    const o = resolverOrigenCuenta(cuenta, tipo, fuentesOrigen);
+    if (!o) return null;
+    const d = o.doc || {};
+    const etiquetas = { taller: "🔧 Orden de taller", carwash: "🧼 Carwash", cafeteria: "☕ Cafetería", tienda: "🛒 Tienda", parqueo: "🅿️ Parqueo", compra: "🧾 Compra" };
+    let detalle = "";
+    if (o.modulo === "taller") {
+      const p = d.presupuesto || {};
+      const n = ["labor", "parts", "insumos", "tools", "services"].reduce((a, k) => a + (Array.isArray(p[k]) ? p[k].length : 0), 0);
+      const veh = typeof d.vehiculo === "string" ? d.vehiculo : [d.marca, d.linea].filter(Boolean).join(" ") + (d.placa ? ` (${d.placa})` : "");
+      detalle = `${veh}${n ? ` · ${n} concepto${n !== 1 ? "s" : ""}` : ""}`;
+    } else if (o.modulo === "carwash") {
+      detalle = `${d.tipo || "Lavado"} · ${d.vehiculo?.placa || ""}${Array.isArray(d.accesoriosCargados) && d.accesoriosCargados.length ? ` · ${d.accesoriosCargados.length} accesorio(s)` : ""}`;
+    } else if (o.modulo === "cafeteria" || o.modulo === "tienda") {
+      const items = Array.isArray(d.items) ? d.items : [];
+      detalle = items.slice(0, 3).map(i => `${i.qty}x ${i.name}`).join(", ") + (items.length > 3 ? ` y ${items.length - 3} más` : "");
+    } else if (o.modulo === "parqueo") {
+      detalle = `Placa ${d.placa || ""}${d.minutos ? ` · ${d.minutos} min` : ""}`;
+    } else if (o.modulo === "compra") {
+      detalle = `${d.concepto || ""}${d.fecha ? ` · ${formatDate(d.fecha)}` : ""}`;
+    }
+    return `${etiquetas[o.modulo] || ""}${detalle ? ": " + detalle : ""}`;
+  };
 
   // 🗑️ Eliminación (solo admin) con tratamiento contable
   const [deleteTarget, setDeleteTarget] = useState(null); // { tipo: 'cobrar'|'pagar', cuenta }
@@ -586,6 +619,7 @@ export default function Cuentas({
                           <div key={c.id} style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", borderRadius: "8px", background: "rgba(255,255,255,0.03)" }}>
                             <div style={{ minWidth: 0, flex: "1 1 200px" }}>
                               <div style={{ color: "#fff", fontWeight: 700, fontSize: "0.84rem", wordBreak: "break-word" }}>{c.concepto || "Sin concepto"}</div>
+                              {(() => { const r = resumenOrigen(c, tipo); return r ? <div style={{ fontSize: "0.74rem", color: "#93c5fd", wordBreak: "break-word", marginTop: "2px" }}>{r}</div> : null; })()}
                               <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
                                 Registrada: {formatDate(c.fecha)} · Total {formatMoney(c.total)} · <span style={{ color: saldoC > 0 ? colorSaldo : "var(--color-success)", fontWeight: 700 }}>Saldo {formatMoney(saldoC)}</span>
                               </div>
@@ -593,6 +627,9 @@ export default function Cuentas({
                             </div>
                             <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
                               <span className={`badge ${c.estado === "Pagado" ? "badge-ready" : "badge-process"}`}>{c.estado}</span>
+                              <button onClick={() => setDetalleCuenta({ cuenta: c, tipo })} className="btn btn-ghost" title="Ver la orden o documento completo que originó esta cuenta" style={{ padding: "4px 10px", fontSize: "0.75rem", color: "#93c5fd", borderColor: "rgba(59,130,246,0.4)" }}>
+                                📄 Ver orden completa
+                              </button>
                               {saldoC > 0.009 && (
                                 <input
                                   type="date"
@@ -640,6 +677,14 @@ export default function Cuentas({
 
   return (
     <div style={styles.container} className="animate-fade-in">
+      {detalleCuenta && (
+        <DetalleOrigenCuenta
+          cuenta={detalleCuenta.cuenta}
+          tipo={detalleCuenta.tipo}
+          fuentes={fuentesOrigen}
+          onClose={() => setDetalleCuenta(null)}
+        />
+      )}
       {/* Header */}
       <div style={styles.header}>
         <div>
