@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import RecepcionCliente from "./RecepcionCliente";
 import { createPortal } from "react-dom";
 import { 
   Wrench, 
@@ -4823,6 +4824,46 @@ export default function Taller({
             )}
             
             <form key={formResetKey} onSubmit={crearOrden} style={styles.form}>
+
+              {/* 👤 Primero los datos del cliente: verifica si ya está registrado y muestra sus vehículos */}
+              <RecepcionCliente
+                telefono={telefono}
+                cliente={cliente}
+                onTelefonoChange={(v) => setTelefono(v)}
+                onClienteChange={(v) => setCliente(v)}
+                onSeleccionarCliente={(c) => {
+                  setTelefono(c.telefono || "");
+                  setCliente(c.nombre || "");
+                  if (c.nit && !nit.trim()) setNit(c.nit);
+                  if (c.nombreFacturacion && !nombreFacturacion.trim()) setNombreFacturacion(c.nombreFacturacion);
+                }}
+                onSeleccionarVehiculo={(v) => {
+                  const parsed = parsePlate(v.placa || "");
+                  setPlatePrefix(parsed.prefix || "P");
+                  setPlateNumber(parsed.number || "");
+                  setMarca(v.marca || "");
+                  setLinea(v.linea || "");
+                  setAnio(v.anio || v.modelo || "");
+                  setColor(v.color || "");
+                  setChasis(v.chasis || "");
+                }}
+                onNuevoVehiculo={() => {
+                  setPlatePrefix("P");
+                  setPlateNumber("");
+                  setMarca("");
+                  setLinea("");
+                  setAnio("");
+                  setColor("");
+                  setChasis("");
+                  setKilometraje("");
+                }}
+                placaActual={platePrefix === "Extranjera" ? plateNumber : `${platePrefix}-${plateNumber}`}
+                clientes={clientes}
+                vehiculos={vehiculos}
+                ordenes={ordenes}
+                carwash={carwash}
+                
+              />
               {/* Placa - Dedicated Full Width Row like Carwash (First field) */}
               <div style={{ ...styles.inputGroup, position: "relative" }}>
                 <label style={styles.label}>Placa *</label>
@@ -4875,58 +4916,6 @@ export default function Taller({
                     ))}
                   </ul>
                 )}
-              </div>
-
-              <div style={{ display: "flex", gap: "10px" }}>
-                <div style={{ ...styles.inputGroup, flex: 1.5 }}>
-                  <label style={styles.label}>Cliente *</label>
-                  <div style={styles.inputWrapper}>
-                    <User size={18} style={styles.inputIcon} />
-                    <input
-                      placeholder="Nombre del cliente"
-                      className="input-field"
-                      value={cliente}
-                      onChange={(e) => setCliente(e.target.value)}
-                      style={styles.input}
-                    />
-                  </div>
-                </div>
-                <div style={{ ...styles.inputGroup, flex: 1, position: "relative" }}>
-                  <label style={styles.label}>Teléfono</label>
-                  <input
-                    placeholder="Ej. 5544-3322"
-                    className="input-field"
-                    value={telefono}
-                    onChange={(e) => handleTelefonoInput(e.target.value)}
-                    onBlur={(e) => {
-                      if (isSubmittingFormRef.current) return;
-                      const val = e.target.value.trim();
-                      const valDigits = val.replace(/\D/g, "");
-                      if (valDigits.length >= 8 && !cliente.trim()) {
-                        const match = (clientes || []).find(c => String(c.telefono || "").replace(/\D/g, "") === valDigits);
-                        if (match && match.nombre) {
-                          setCliente(match.nombre);
-                          if (match.nit && !nit.trim()) setNit(match.nit);
-                          if (match.nombreFacturacion && !nombreFacturacion.trim()) setNombreFacturacion(match.nombreFacturacion);
-                        }
-                      }
-                      setTimeout(() => setActiveFieldSuggestions(null), 200);
-                    }}
-                  />
-                  {activeFieldSuggestions === "telefono" && suggestions.length > 0 && (
-                    <ul className="suggestions-list">
-                      {suggestions.map((s, idx) => (
-                        <li 
-                          key={idx} 
-                          className="suggestion-item"
-                          onMouseDown={() => selectClienteSuggestion(s)}
-                        >
-                          <strong>{s.nombre}</strong> - {s.telefono}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
               </div>
 
               {/* Optional billing data fields */}

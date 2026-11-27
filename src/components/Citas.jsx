@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
+import RecepcionCliente from "./RecepcionCliente";
 import { tomarEncargoMovil } from "../utils/movil";
 import { 
   Calendar, 
@@ -1009,44 +1010,47 @@ export default function Citas({
             <form onSubmit={handleSaveCita} style={styles.modalBody}>
               {/* ROW 1: CLIENTE */}
               <div style={styles.formSectionTitle}>👤 Información del Cliente</div>
-              <div style={styles.formGrid2}>
-                <div style={{ position: "relative" }}>
-                  <label style={styles.formLabel}>Nombre del Cliente *</label>
-                  <input 
-                    type="text" 
-                    placeholder="Ej. Juan Pérez"
-                    value={formData.clienteNombre}
-                    onChange={(e) => handleClienteChange(e.target.value)}
-                    required
-                    style={styles.formInput}
-                  />
-                  {clienteSuggestions.length > 0 && (
-                    <div style={styles.suggestionsDropdown}>
-                      {clienteSuggestions.map((c, i) => (
-                        <div 
-                          key={i} 
-                          onClick={() => handleSelectClienteSuggestion(c)}
-                          style={styles.suggestionItem}
-                        >
-                          <strong>{c.nombre}</strong> <span style={{ color: "#9ca3af", fontSize: "0.75rem" }}>({c.telefono})</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label style={styles.formLabel}>Teléfono / WhatsApp *</label>
-                  <input 
-                    type="text" 
-                    placeholder="Ej. 55443322"
-                    value={formData.clienteTelefono}
-                    onChange={(e) => setFormData({ ...formData, clienteTelefono: e.target.value })}
-                    required
-                    style={styles.formInput}
-                  />
-                </div>
-              </div>
+              <RecepcionCliente
+                telefono={formData.clienteTelefono || ""}
+                cliente={formData.clienteNombre || ""}
+                requerido
+                onTelefonoChange={(v) => setFormData(prev => ({ ...prev, clienteTelefono: v }))}
+                onClienteChange={(v) => setFormData(prev => ({ ...prev, clienteNombre: v }))}
+                onSeleccionarCliente={(c) => setFormData(prev => ({
+                  ...prev,
+                  clienteNombre: c.nombre || prev.clienteNombre,
+                  clienteTelefono: c.telefono || prev.clienteTelefono,
+                  clienteNit: c.nit || prev.clienteNit || "CF"
+                }))}
+                onSeleccionarVehiculo={(v) => {
+                  const parsed = parsePlate(v.placa || "");
+                  setFormData(prev => ({
+                    ...prev,
+                    platePrefix: parsed.prefix || "P",
+                    plateNumber: parsed.number || "",
+                    vehiculoPlaca: v.placa || "",
+                    vehiculoMarca: v.marca || "",
+                    vehiculoLinea: v.linea || "",
+                    vehiculoColor: v.color || "",
+                    vehiculoModelo: v.modelo || v.anio || ""
+                  }));
+                }}
+                onNuevoVehiculo={() => setFormData(prev => ({
+                  ...prev,
+                  platePrefix: "P",
+                  plateNumber: "",
+                  vehiculoPlaca: "",
+                  vehiculoMarca: "",
+                  vehiculoLinea: "",
+                  vehiculoColor: "",
+                  vehiculoModelo: ""
+                }))}
+                placaActual={formData.vehiculoPlaca || ""}
+                clientes={clientes}
+                vehiculos={vehiculos}
+                ordenes={ordenes}
+                carwash={carwash}
+              />
 
               {/* ROW 2: VEHICULO */}
               <div style={{ ...styles.formSectionTitle, marginTop: "16px" }}>🚘 Información del Vehículo</div>
