@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import RecepcionCliente from "./RecepcionCliente";
+import AnticiposModal, { totalAnticipos as totalAnticiposLavado } from "./AnticiposModal";
 import { createPortal } from "react-dom";
 import { 
   Car, 
@@ -108,6 +109,8 @@ export default function Carwash({
   const [fotos, setFotos] = useState([]);
   const [anio, setAnio] = useState("");
   const [kilometraje, setKilometraje] = useState("");
+  // 💵 Anticipos y recibos de caja del lavado
+  const [anticipoLavado, setAnticipoLavado] = useState(null);
   const [chasis, setChasis] = useState("");
   const [combustible, setCombustible] = useState(50);
   const [luces, setLuces] = useState([]);
@@ -864,7 +867,7 @@ export default function Carwash({
         let nuevoEstado = c.estado;
         if (c.estado === "Listo para entrega" && isManager) {
           // Open split payment modal instead of directly updating order state!
-          setCheckoutOrder({ ...c, total: c.precio });
+          setCheckoutOrder({ ...c, total: Math.max(0, Math.round(((parseFloat(c.precio) || 0) - totalAnticiposLavado(c)) * 100) / 100), anticiposPrevios: totalAnticiposLavado(c) });
           setCheckoutNit(c.nit || "C/F");
           setCheckoutNombreFacturacion(c.nombreFacturacion || c.cliente);
           setCheckoutPayments({ efectivo: "", transferencia: "", cheque: "", tarjeta: "", credito: "" });
@@ -892,21 +895,25 @@ export default function Carwash({
     e.preventDefault();
     if (!checkoutOrder) return;
     
-    // Validate split payments
+    // Validate split payments (el total a cobrar ya descuenta los anticipos recibidos)
     let totalPaid = 0;
     const paymentMethodsSelected = selectedPaymentMethods;
+    const anticiposPrevios = parseFloat(checkoutOrder.anticiposPrevios) || 0;
+    const montoACobrar = Math.max(0, parseFloat(checkoutOrder.total) || 0);
     
-    if (paymentMethodsSelected.length === 0) {
+    if (montoACobrar > 0 && paymentMethodsSelected.length === 0) {
       alert("Por favor selecciona al menos un método de pago.");
       return;
     }
     
-    const breakdown = { efectivo: 0, transferencia: 0, cheque: 0, tarjeta: 0, credito: 0 };
+    const breakdown = { efectivo: 0, transferencia: 0, cheque: 0, tarjeta: 0, credito: 0, ...(anticiposPrevios > 0 ? { anticiposPrevios } : {}) };
     
-    if (paymentMethodsSelected.length === 1) {
+    if (montoACobrar <= 0) {
+      totalPaid = 0; // 100% cubierto con anticipos
+    } else if (paymentMethodsSelected.length === 1) {
       const method = paymentMethodsSelected[0];
-      breakdown[method] = checkoutOrder.precio;
-      totalPaid = checkoutOrder.precio;
+      breakdown[method] = montoACobrar;
+      totalPaid = montoACobrar;
     } else {
       let invalidAmount = false;
       paymentMethodsSelected.forEach(method => {
@@ -921,8 +928,8 @@ export default function Carwash({
         alert("Ingresa montos válidos mayores a 0 en los métodos seleccionados.");
         return;
       }
-      if (Math.abs(totalPaid - checkoutOrder.precio) > 0.01) {
-        alert(`La suma de los pagos (${formatMoney(totalPaid)}) debe ser igual al total a cobrar (${formatMoney(checkoutOrder.precio)}).`);
+      if (Math.abs(totalPaid - montoACobrar) > 0.01) {
+        alert(`La suma de los pagos (${formatMoney(totalPaid)}) debe ser igual al total a cobrar (${formatMoney(montoACobrar)}).`);
         return;
       }
     }
@@ -996,7 +1003,10 @@ export default function Carwash({
           nit: checkoutNit.trim() || "C/F",
           nombreFacturacion: checkoutNombreFacturacion.trim() || c.cliente,
           formaPago: breakdown,
-          formaPagoDesc: paymentMethodsSelected.map(m => `${m.toUpperCase()} (Q${formatNumero(breakdown[m])})`).join(", "),
+          formaPagoDesc: [
+            ...(anticiposPrevios > 0 ? [`ANTICIPOS PREVIOS (Q${formatNumero(anticiposPrevios)})`] : []),
+            ...(montoACobrar > 0 ? paymentMethodsSelected.map(m => `${m.toUpperCase()} (Q${formatNumero(breakdown[m])})`) : [])
+          ].join(", "),
           cajero: usuarioActual?.user || "Admin",
           fecha: new Date().toISOString()
         };
@@ -1007,7 +1017,7 @@ export default function Carwash({
     setCarwash(updatedCarwash);
 
     if (typeof addPuntosLealtad === "function" && checkoutOrder) {
-      addPuntosLealtad(checkoutOrder.telefono || checkoutOrder.cliente, checkoutOrder.cliente, checkoutOrder.total || checkoutOrder.precio, "carwash");
+      addPuntosLealtad(checkoutOrder.telefono || checkoutOrder.cliente, checkoutOrder.cliente, checkoutOrder.precio || checkoutOrder.total, "carwash");
     }
 
     setCheckoutOrder(null);
@@ -2639,6 +2649,19 @@ export default function Carwash({
                         📋 Ver Hoja
                       </button>
 
+                      {/* 💵 Anticipos y recibo de caja (lavados propios del Carwash) */}
+                      {!c.tallerOrderId && (c.estado !== "Entregado" || totalAnticiposLavado(c) > 0) && (
+                        <button
+                          type="button"
+                          onClick={() => setAnticipoLavado(c)}
+                          className="btn btn-ghost"
+                          style={{ padding: "10px 8px", fontSize: "0.82rem", display: "flex", alignItems: "center", gap: "4px", color: "var(--color-success)", borderColor: "rgba(16,185,129,0.4)" }}
+                          title="Cargar anticipos e imprimir recibo de caja"
+                        >
+                          💵 Anticipo{totalAnticiposLavado(c) > 0 ? ` (${formatMoney(totalAnticiposLavado(c))})` : ""}
+                        </button>
+                      )}
+
                       {isManager && c.estado !== "Entregado" && editingCardId !== c.id && (
                         <button
                           onClick={() => {
@@ -2954,6 +2977,23 @@ export default function Carwash({
       )}
 
       {/* 🔐 COBRO Y FACTURACIÓN: MODAL DE PAGO DIVIDIDO */}
+      {anticipoLavado && (
+        <AnticiposModal
+          orden={anticipoLavado}
+          totalOrden={parseFloat(anticipoLavado.precio) || 0}
+          tipoOrden="Carwash"
+          servicio={anticipoLavado.tipo || ""}
+          usuarioActual={usuarioActual}
+          puedeEliminar={isManager}
+          workshopBranding={workshopBranding}
+          onGuardar={(actualizada) => {
+            setCarwash(prev => (Array.isArray(prev) ? prev : []).map(x => String(x.id) === String(actualizada.id) ? actualizada : x));
+            setAnticipoLavado(actualizada);
+          }}
+          onClose={() => setAnticipoLavado(null)}
+        />
+      )}
+
       {checkoutOrder && createPortal(
         <div style={styles.modalOverlay} className="modal-overlay-centered">
           <div className="glass-panel" style={{ ...styles.modalContent, maxWidth: "500px" }}>
@@ -2994,10 +3034,25 @@ export default function Carwash({
                 border: "1px solid rgba(255, 255, 255, 0.05)",
                 margin: "10px 0"
               }}>
+                {(parseFloat(checkoutOrder.anticiposPrevios) || 0) > 0 && (
+                  <>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px", fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                      <span>Total del servicio:</span>
+                      <span>{formatMoney(checkoutOrder.precio)}</span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px", fontSize: "0.85rem", color: "var(--color-success)", fontWeight: 700 }}>
+                      <span>(-) Anticipos recibidos:</span>
+                      <span>-{formatMoney(checkoutOrder.anticiposPrevios)}</span>
+                    </div>
+                  </>
+                )}
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
-                  <span style={{ color: "var(--text-muted)", fontSize: "0.9rem", fontWeight: "600" }}>Total a Cobrar:</span>
+                  <span style={{ color: "var(--text-muted)", fontSize: "0.9rem", fontWeight: "600" }}>{(parseFloat(checkoutOrder.anticiposPrevios) || 0) > 0 ? "Saldo a Cobrar:" : "Total a Cobrar:"}</span>
                   <span style={{ color: "var(--color-secondary)", fontSize: "1.2rem", fontWeight: "900" }}>{formatMoney(checkoutOrder.total)}</span>
                 </div>
+                {(parseFloat(checkoutOrder.total) || 0) <= 0 && (
+                  <div style={{ fontSize: "0.8rem", color: "var(--color-success)", fontWeight: 700, marginBottom: "8px" }}>✅ El servicio está cubierto en su totalidad con anticipos. Solo confirma la entrega.</div>
+                )}
                 
                 {/* Payment Methods Checkboxes */}
                 <label style={{ ...styles.label, marginBottom: "8px" }}>Seleccionar Método(s) de Pago:</label>
