@@ -43,7 +43,8 @@ export const calcOrderCommission = (orderObj, usuarios, defaultPct = 0.10) => {
   if (orderObj.presupuesto) {
     if (comisionarLabor) laborComm = getCommissionableLabor(orderObj.presupuesto) * pctLabor;
     if (comisionarRepuestos) {
-      const util = (orderObj.presupuesto.parts || []).reduce((sum, part) => {
+      // Los productos cargados desde Cafetería / Tienda no generan comisión de repuestos
+      const util = (orderObj.presupuesto.parts || []).filter(p => !p?.origenVenta).reduce((sum, part) => {
         return sum + Math.max(0, (Number(part?.salePrice || 0) - Number(part?.purchasePrice || 0)) * Number(part?.qty || 0));
       }, 0);
       repuestosComm = util * pctRepuestos;
@@ -67,7 +68,7 @@ export const isSupervisorRol = (rol) => {
 
 /** Utilidad (venta - costo) de los repuestos de una orden. */
 export const getPartsProfit = (presupuesto) =>
-  ((presupuesto && presupuesto.parts) || []).reduce((sum, part) =>
+  ((presupuesto && presupuesto.parts) || []).filter(p => !p?.origenVenta).reduce((sum, part) =>
     sum + Math.max(0, (Number(part?.salePrice || 0) - Number(part?.purchasePrice || 0)) * Number(part?.qty || 0)), 0);
 
 /**

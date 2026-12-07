@@ -15,6 +15,8 @@ import {
   AlertTriangle 
 } from "lucide-react";
 import { formatMoney, formatNumero } from "../utils/storage";
+import CargarAOrdenModal from "./CargarAOrdenModal";
+import { cargarItemsAOrden } from "../utils/ventasAOrden";
 
 export default function Cafeteria({ 
   cafeteriaInventory, 
@@ -27,9 +29,17 @@ export default function Cafeteria({
   clientes = [],
   setClientes,
   addPuntosLealtad,
-  softDelete
+  softDelete,
+  ordenes = [],
+  setOrdenes,
+  carwash = [],
+  setCarwash
 }) {
   const [activeSubTab, setActiveSubTab] = useState("pos"); // 'pos' or 'inventory'
+
+  // 🔗 Cargar el pedido a una orden abierta de Taller / Carwash
+  const [ordenDestino, setOrdenDestino] = useState(null);
+  const [mostrarOrdenes, setMostrarOrdenes] = useState(false);
   
   // POS States
   const [cart, setCart] = useState([]);
@@ -128,6 +138,26 @@ export default function Cafeteria({
     });
 
     if (stockError) return;
+
+    // 🔗 Cargar a una orden abierta: se descuenta el inventario y se cobra al entregar la orden
+    if (ordenDestino) {
+      const items = cart.map(i => ({ name: i.name, qty: i.qty, salePrice: i.salePrice, purchasePrice: i.purchasePrice, presentation: i.presentation, source: "cafeteria", originalId: i.id, code: "" }));
+      const ok = cargarItemsAOrden({ destino: ordenDestino, items, origen: "cafeteria", usuario: usuarioActual?.user, setOrdenes, setCarwash });
+      if (!ok) { alert("No se pudo cargar el pedido a la orden."); return; }
+      setCafeteriaInventory((prevInventory) => (Array.isArray(prevInventory) ? prevInventory : []).map(invItem => {
+        const cartItem = cart.find(c => c.id === invItem.id);
+        return cartItem ? { ...invItem, quantity: Math.max(0, invItem.quantity - cartItem.qty) } : invItem;
+      }));
+      const totalCargado = cart.reduce((sum, item) => sum + (item.qty * item.salePrice), 0);
+      alert(`✅ ${formatMoney(totalCargado)} cargados a la orden de ${ordenDestino.modulo === "taller" ? "Taller" : "Carwash"} de ${ordenDestino.cliente} (${ordenDestino.placa || "sin placa"}). Se cobrará al entregar el vehículo.`);
+      setCart([]);
+      setCliente("Cliente General");
+      setTelefono("");
+      setNit("");
+      setNombreFacturacion("");
+      setOrdenDestino(null);
+      return;
+    }
 
     const totalSale = cart.reduce((sum, item) => sum + (item.qty * item.salePrice), 0);
 
@@ -507,7 +537,8 @@ export default function Cafeteria({
                 <div style={{ display: "flex", gap: "10px" }}>
                   <div style={{ ...styles.inputGroup, flex: 1.5 }}>
                     <label style={styles.label}>Cliente / Mesa</label>
-                    <div style={styles.inputWrapper}>
+                    <div style={{ display: "flex", gap: "6px", alignItems: "stretch" }}>
+                    <div style={{ ...styles.inputWrapper, flex: 1, minWidth: 0 }}>
                       <User size={16} style={styles.inputIcon} />
                       <input
                         placeholder="Ej. Mesa 3 / Nombre Cliente"
@@ -517,6 +548,22 @@ export default function Cafeteria({
                         style={{ ...styles.input, paddingLeft: "42px" }}
                       />
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setMostrarOrdenes(true)}
+                      title="Cargar este pedido a una orden abierta de Taller o Carwash"
+                      className="btn btn-ghost"
+                      style={{ padding: "0 10px", fontSize: "0.78rem", fontWeight: 700, color: "#93c5fd", borderColor: "rgba(59,130,246,0.45)", whiteSpace: "nowrap" }}
+                    >
+                      🔗 A orden
+                    </button>
+                    </div>
+                    {ordenDestino && (
+                      <div style={{ marginTop: "6px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "6px 10px", borderRadius: "8px", background: "rgba(59,130,246,0.12)", border: "1px solid rgba(59,130,246,0.4)", fontSize: "0.78rem", color: "#bfdbfe" }}>
+                        <span style={{ minWidth: 0, wordBreak: "break-word" }}>🔗 Se cargará a: <strong>{ordenDestino.modulo === "taller" ? "Taller" : "Carwash"} · {ordenDestino.cliente} · {ordenDestino.placa || "sin placa"}</strong></span>
+                        <button type="button" onClick={() => setOrdenDestino(null)} style={{ background: "none", border: "none", color: "#f87171", cursor: "pointer", fontWeight: 700 }}>Quitar</button>
+                      </div>
+                    )}
                   </div>
                   <div style={{ ...styles.inputGroup, flex: 1 }}>
                     <label style={styles.label}>Teléfono</label>
@@ -640,10 +687,23 @@ export default function Cafeteria({
                   disabled={cart.length === 0}
                 >
                   <CheckCircle size={18} />
-                  Registrar y Cobrar
+                  {ordenDestino ? "Cargar a la orden" : "Registrar y Cobrar"}
                 </button>
               </div>
             </form>
+            {mostrarOrdenes && (
+              <CargarAOrdenModal
+                ordenes={ordenes}
+                carwash={carwash}
+                onClose={() => setMostrarOrdenes(false)}
+                onSeleccionar={(o) => {
+                  setOrdenDestino(o);
+                  setCliente(o.cliente || "Cliente General");
+                  setTelefono(o.telefono || "");
+                  setMostrarOrdenes(false);
+                }}
+              />
+            )}
           </div>
         </div>
       )}

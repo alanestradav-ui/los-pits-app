@@ -960,7 +960,7 @@ export default function Carwash({
       setAccesoriosInventory((prevInventory) => {
         const safeInventory = Array.isArray(prevInventory) ? prevInventory : [];
         return safeInventory.map(invItem => {
-          const usedItem = checkoutOrder.accesoriosCargados.find(p => p.id === invItem.id);
+          const usedItem = checkoutOrder.accesoriosCargados.find(p => !p.inventarioDescontado && p.id === invItem.id);
           if (usedItem) {
             if (invItem.acquisitionMode === "consignacion" && setCuentasPorPagar) {
               const qtySold = usedItem.qty;

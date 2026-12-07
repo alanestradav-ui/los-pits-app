@@ -3137,6 +3137,10 @@ export default function App() {
 
         {currentTab === "cafeteria" && userHasPermission(usuarioActivo, "cafeteria") && (
           <Cafeteria 
+            ordenes={ordenes}
+            setOrdenes={setOrdenesUI}
+            carwash={carwash}
+            setCarwash={setCarwashUI}
             cafeteriaInventory={cafeteriaInventory}
             setCafeteriaInventory={setCafeteriaInventory}
             cafeteriaSales={cafeteriaSales}
@@ -3153,6 +3157,10 @@ export default function App() {
 
         {currentTab === "tienda" && userHasPermission(usuarioActivo, "tienda") && (
           <Tienda 
+            ordenes={ordenes}
+            setOrdenes={setOrdenesUI}
+            carwash={carwash}
+            setCarwash={setCarwashUI}
             workshopInventory={workshopInventory}
             setWorkshopInventory={setWorkshopInventory}
             cafeteriaInventory={cafeteriaInventory}

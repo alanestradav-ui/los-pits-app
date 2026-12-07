@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import RecepcionCliente from "./RecepcionCliente";
+import PagoProveedorModal, { costoItemProveedor, pagadoItemProveedor } from "./PagoProveedorModal";
 import { createPortal } from "react-dom";
 import { 
   Wrench, 
@@ -1660,6 +1661,8 @@ export default function Taller({
   const [budgetCajeroComisionApplies, setBudgetCajeroComisionApplies] = useState(false);
   // 📝 Notas y aclaraciones del presupuesto (editables desde "Editar Presupuesto")
   const [budgetNotas, setBudgetNotas] = useState("");
+  // 💸 Pago / anticipo / crédito al proveedor de un repuesto o servicio externo del presupuesto
+  const [pagoProveedorTarget, setPagoProveedorTarget] = useState(null); // { seccion: "parts" | "services", idx }
   const budgetNotasOrdenIdRef = useRef(null);
   useEffect(() => {
     const id = budgetModalOrder ? String(budgetModalOrder.id) : null;
@@ -2727,7 +2730,7 @@ export default function Taller({
           setAccesoriosInventory((prevInventory) => {
             const safeInventory = Array.isArray(prevInventory) ? prevInventory : [];
             return safeInventory.map(invItem => {
-              const usedPart = o.presupuesto.parts.find(p => 
+              const usedPart = o.presupuesto.parts.filter(p => !p.inventarioDescontado).find(p => 
                 (p.isAccessory === true && (
                   (p.code && invItem.code && p.code === invItem.code) || 
                   (p.desc || "").toLowerCase().trim() === (invItem.name || "").toLowerCase().trim()
@@ -2766,7 +2769,7 @@ export default function Taller({
           setWorkshopInventory((prevInventory) => {
             const safeInventory = Array.isArray(prevInventory) ? prevInventory : [];
             return safeInventory.map(invItem => {
-              const usedPart = o.presupuesto.parts.find(p => 
+              const usedPart = o.presupuesto.parts.filter(p => !p.inventarioDescontado).find(p => 
                 p.isAccessory !== true && (
                   (p.code && invItem.code && p.code === invItem.code) || 
                   (p.desc || "").toLowerCase().trim() === (invItem.name || "").toLowerCase().trim()
@@ -3085,6 +3088,100 @@ export default function Taller({
 
     setBudgetModalOrder(null);
     setDiagnosticPhotos([]);
+  };
+
+  // 💸 Registra un pago / anticipo / crédito al proveedor de un repuesto o servicio externo
+  // - Pago o anticipo: se guarda en el concepto y como salida de dinero en Compras (marcado
+  //   costoDeOrden para que el Estado de Resultados no reste dos veces el costo de la orden).
+  // - Crédito: se crea una cuenta por pagar al proveedor enlazada a la orden.
+  const registrarPagoProveedor = (datos) => {
+    const t = pagoProveedorTarget;
+    if (!t || !budgetModalOrder || !datos) return;
+    const ordenGuardada = (ordenes || []).find(o => String(o.id) === String(budgetModalOrder.id));
+    const itemDraft = (currentBudget[t.seccion] || [])[t.idx];
+    const itemGuardado = ordenGuardada?.presupuesto?.[t.seccion]?.[t.idx];
+    if (!itemDraft || !itemGuardado || String(itemGuardado.desc || "").trim() !== String(itemDraft.desc || "").trim()) {
+      alert("Primero presiona \"Guardar Presupuesto\" para guardar este concepto y luego registra el pago al proveedor.");
+      return;
+    }
+    const ahora = new Date().toISOString();
+    const d = new Date();
+    const hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const registradoPor = usuarioActual?.user || "";
+    const etiqueta = t.seccion === "parts" ? "repuesto" : "servicio externo";
+    const placa = ordenGuardada.placa || "";
+    const conceptoBase = `${itemDraft.desc} — Taller Orden #${ordenGuardada.id}${placa ? ` (Placa ${placa})` : ""}`;
+    const pagoId = `pprov_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const cambios = { proveedor: datos.proveedor };
+
+    if (datos.tipo === "credito") {
+      if (typeof setCuentasPorPagar !== "function") { alert("No se pudo registrar la cuenta por pagar."); return; }
+      const cuentaId = Date.now();
+      setCuentasPorPagar(prev => [{
+        id: cuentaId,
+        proveedor: datos.proveedor,
+        concepto: `Crédito por ${etiqueta}: ${conceptoBase}`,
+        total: datos.monto,
+        saldo: datos.monto,
+        fecha: ahora,
+        estado: "Pendiente",
+        pagos: [],
+        origen: { modulo: "taller", id: ordenGuardada.id },
+        ...(datos.nota ? { nota: datos.nota } : {})
+      }, ...(Array.isArray(prev) ? prev : [])]);
+      cambios.creditosProveedor = [...(Array.isArray(itemGuardado.creditosProveedor) ? itemGuardado.creditosProveedor : []), {
+        id: pagoId, cuentaId, monto: datos.monto, fecha: ahora, registradoPor, nota: datos.nota
+      }];
+    } else {
+      if (typeof setCompras !== "function") { alert("No se pudo registrar la salida de dinero."); return; }
+      const compraId = Date.now();
+      setCompras(prev => [{
+        id: compraId,
+        fecha: hoy,
+        concepto: `${datos.tipo === "anticipo" ? "Anticipo" : "Pago"} a proveedor por ${etiqueta}: ${conceptoBase}`,
+        proveedor: datos.proveedor,
+        total: datos.monto,
+        modulo: "taller",
+        tipoGasto: t.seccion === "parts" ? "insumo" : "gasto",
+        formaPago: datos.metodo,
+        cargarInventario: false,
+        detallesInventario: null,
+        fotos: [],
+        registradoPor,
+        categoria: "Costo de órdenes de taller",
+        costoDeOrden: true,
+        origen: { modulo: "taller", id: ordenGuardada.id },
+        ...(datos.nota ? { nota: datos.nota } : {})
+      }, ...(Array.isArray(prev) ? prev : [])]);
+      cambios.pagos = [...(Array.isArray(itemGuardado.pagos) ? itemGuardado.pagos : []), {
+        id: pagoId,
+        tipo: datos.tipo,
+        monto: datos.monto,
+        metodo: datos.metodo,
+        nota: datos.nota,
+        fecha: ahora,
+        registradoPor,
+        proveedor: datos.proveedor,
+        compraId
+      }];
+    }
+
+    setOrdenes(prev => (Array.isArray(prev) ? prev : []).map(o => {
+      if (String(o.id) !== String(ordenGuardada.id) || !o.presupuesto) return o;
+      const listaSec = [...(o.presupuesto[t.seccion] || [])];
+      if (!listaSec[t.idx]) return o;
+      listaSec[t.idx] = { ...listaSec[t.idx], ...cambios };
+      return { ...o, presupuesto: { ...o.presupuesto, [t.seccion]: listaSec }, updatedAt: ahora };
+    }));
+    setCurrentBudget(prev => {
+      const listaSec = [...((prev && prev[t.seccion]) || [])];
+      if (listaSec[t.idx]) listaSec[t.idx] = { ...listaSec[t.idx], ...cambios };
+      return { ...prev, [t.seccion]: listaSec };
+    });
+    setPagoProveedorTarget(null);
+    alert(datos.tipo === "credito"
+      ? `📋 Cuenta por pagar a ${datos.proveedor} por ${formatMoney(datos.monto)} registrada.`
+      : `✅ ${datos.tipo === "anticipo" ? "Anticipo" : "Pago"} de ${formatMoney(datos.monto)} a ${datos.proveedor} registrado en Compras y Gastos.`);
   };
 
   const handleQuickDescChange = (val) => {
@@ -6674,6 +6771,18 @@ export default function Taller({
                     <li key={idx} style={styles.budgetItem}>
                       <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
                         <span><strong>{item.qty}x</strong> {item.desc} {item.brand ? `(${item.brand})` : ""}</span>
+                        {item.origenVenta && (
+                          <span style={{ fontSize: "0.72rem", color: "#93c5fd", fontWeight: 700 }}>
+                            🛒 Cargado desde {item.origenVenta === "cafeteria" ? "Cafetería" : "Tienda"} (inventario ya descontado)
+                          </span>
+                        )}
+                        {!isWorker && (pagadoItemProveedor(item) > 0 || (item.creditosProveedor || []).length > 0) && (
+                          <span style={{ fontSize: "0.72rem", color: "#34d399", fontWeight: 700 }}>
+                            💸 {item.proveedor ? `${item.proveedor}: ` : ""}Pagado {formatMoney(pagadoItemProveedor(item))}
+                            {costoItemProveedor(item, "parts") > 0 ? ` · Saldo ${formatMoney(Math.max(0, costoItemProveedor(item, "parts") - pagadoItemProveedor(item)))}` : ""}
+                            {(item.creditosProveedor || []).length > 0 ? ` · A crédito ${formatMoney((item.creditosProveedor || []).reduce((s, c) => s + (parseFloat(c.monto) || 0), 0))}` : ""}
+                          </span>
+                        )}
                         {!isWorker ? (
                           <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "10px", marginTop: "4px" }}>
                             <span>Costo Q: 
@@ -6741,6 +6850,16 @@ export default function Taller({
                           <strong style={{ color: "var(--color-primary)" }}>
                             Sub: {formatMoney(item.qty * (parseFloat(item.salePrice) || 0))}
                           </strong>
+                        )}
+                        {!isWorker && !item.origenVenta && (
+                          <button
+                            type="button"
+                            onClick={() => setPagoProveedorTarget({ seccion: "parts", idx })}
+                            title="Registrar pago, anticipo o crédito al proveedor de este repuesto"
+                            style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.4)", color: "#34d399", borderRadius: "6px", padding: "3px 8px", fontSize: "0.72rem", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
+                          >
+                            💸 Proveedor
+                          </button>
                         )}
                         <button type="button" onClick={() => deletePartItem(idx)} style={styles.btnDeleteBudget}>&times;</button>
                       </div>
@@ -7064,8 +7183,21 @@ export default function Taller({
                               Pagado al proveedor: Q{formatNumero(item.pagos.reduce((s, p) => s + (parseFloat(p.monto) || 0), 0))}
                             </span>
                           )}
+                          {(item.creditosProveedor || []).length > 0 && (
+                            <span style={{ fontSize: "0.72rem", color: "#fbbf24" }}>
+                              A crédito con el proveedor: {formatMoney((item.creditosProveedor || []).reduce((s, c) => s + (parseFloat(c.monto) || 0), 0))}
+                            </span>
+                          )}
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            onClick={() => setPagoProveedorTarget({ seccion: "services", idx })}
+                            title="Registrar pago, anticipo o crédito al proveedor de este servicio externo"
+                            style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.4)", color: "#34d399", borderRadius: "6px", padding: "3px 8px", fontSize: "0.72rem", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
+                          >
+                            💸 Proveedor
+                          </button>
                           {!(parseFloat(item.purchasePrice) > 0) && (
                             <label title="Marcar si este servicio no tiene costo (no generará alerta)" style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "0.72rem", color: "var(--text-muted)", cursor: "pointer" }}>
                               <input
@@ -9117,6 +9249,16 @@ export default function Taller({
       )}
 
       {/* 💵 MODAL GESTIÓN DE ANTICIPOS Y RECIBOS DE CAJA */}
+      {pagoProveedorTarget && budgetModalOrder && (currentBudget[pagoProveedorTarget.seccion] || [])[pagoProveedorTarget.idx] && (
+        <PagoProveedorModal
+          item={(currentBudget[pagoProveedorTarget.seccion] || [])[pagoProveedorTarget.idx]}
+          seccion={pagoProveedorTarget.seccion}
+          orden={budgetModalOrder}
+          onConfirmar={registrarPagoProveedor}
+          onClose={() => setPagoProveedorTarget(null)}
+        />
+      )}
+
       {anticipoModalOrder && createPortal(
         <div style={styles.modalOverlay} className="modal-overlay-centered">
           <div className="glass-panel" style={{ ...styles.modalContent, maxWidth: "820px", maxHeight: "92vh", display: "flex", flexDirection: "column" }}>

@@ -573,7 +573,8 @@ export default function Finance({
 
   // General Registered Purchases & Operational Expenses in period
   const filteredCompras = filterByPeriod(compras || [], "fecha");
-  const totalGeneralPurchasesPeriod = filteredCompras.reduce((sum, c) => sum + (parseFloat(c.total) || 0), 0);
+  // Los pagos a proveedores de repuestos / servicios de una orden (costoDeOrden) ya se cuentan como costo de la orden
+  const totalGeneralPurchasesPeriod = filteredCompras.filter(c => !c.costoDeOrden).reduce((sum, c) => sum + (parseFloat(c.total) || 0), 0);
 
   // Short-term Accounts Payable (Liabilities)
   const totalPendingAccountsPayable = (cuentasPorPagar || []).filter(p => p.estado === "Pendiente").reduce((sum, p) => sum + (parseFloat(p.monto) || 0), 0);
@@ -700,7 +701,7 @@ export default function Finance({
       const commsTotal = mechComms + washComms;
       const directCostsTotal = partsCost + cafCost + tiendaCost + cwSupplies + commsTotal;
       const grossMargin = revTotal - directCostsTotal;
-      const genPurchases = filterByCustomRange(compras || [], "fecha").reduce((sum, c) => sum + (parseFloat(c.total) || 0), 0);
+      const genPurchases = filterByCustomRange(compras || [], "fecha").filter(c => !c.costoDeOrden).reduce((sum, c) => sum + (parseFloat(c.total) || 0), 0);
       const fixedMonthly = overheadMonthly + salariesMonthly;
       const netProfit = grossMargin - genPurchases - fixedMonthly;
 
@@ -3510,7 +3511,7 @@ export default function Finance({
         }, 0);
 
         const carwashSuppliesBE = (filterByBreakevenPeriod(carwashConsumption || [], "fecha")).reduce((sum, c) => sum + (parseFloat(c.cost) || 0), 0);
-        const comprasBE = (filterByBreakevenPeriod(compras || [], "fecha")).reduce((sum, c) => sum + (parseFloat(c.total) || 0), 0);
+        const comprasBE = (filterByBreakevenPeriod(compras || [], "fecha")).filter(c => !c.costoDeOrden).reduce((sum, c) => sum + (parseFloat(c.total) || 0), 0);
 
         const commsPaid = periodTaller.reduce((sum, o) => sum + (parseFloat(o.comision) || 0), 0) +
                           periodCarwash.reduce((sum, c) => sum + (parseFloat(c.comision) || 0), 0);

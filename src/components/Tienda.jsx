@@ -14,6 +14,8 @@ import {
   AlertTriangle 
 } from "lucide-react";
 import { formatMoney, formatNumero } from "../utils/storage";
+import CargarAOrdenModal from "./CargarAOrdenModal";
+import { cargarItemsAOrden } from "../utils/ventasAOrden";
 
 export default function Tienda({
   workshopInventory = [],
@@ -33,8 +35,15 @@ export default function Tienda({
   usuarioActual,
   clientes = [],
   setClientes,
-  addPuntosLealtad
+  addPuntosLealtad,
+  ordenes = [],
+  setOrdenes,
+  carwash = [],
+  setCarwash
 }) {
+  // 🔗 Cargar la venta a una orden abierta de Taller / Carwash
+  const [ordenDestino, setOrdenDestino] = useState(null);
+  const [mostrarOrdenes, setMostrarOrdenes] = useState(false);
   // Navigation & POS states
   const [activeTab, setActiveTab] = useState("all"); // 'all', 'taller', 'cafeteria', 'carwash'
   const [searchQuery, setSearchQuery] = useState("");
@@ -188,6 +197,39 @@ export default function Tienda({
 
   const cartTotal = cart.reduce((sum, item) => sum + (item.qty * item.salePrice), 0);
 
+  // Descuenta del inventario los productos cargados a una orden (misma lógica que la venta normal)
+  const descontarInventarioCarrito = (items, destino) => {
+    (items || []).forEach(cartItem => {
+      if (cartItem.source === "taller") {
+        setWorkshopInventory(prev => prev.map(invItem => invItem.id === cartItem.originalId ? { ...invItem, quantity: Math.max(0, invItem.quantity - cartItem.qty) } : invItem));
+      } else if (cartItem.source === "cafeteria") {
+        setCafeteriaInventory(prev => prev.map(invItem => invItem.id === cartItem.originalId ? { ...invItem, quantity: Math.max(0, invItem.quantity - cartItem.qty) } : invItem));
+      } else if (cartItem.source === "carwash") {
+        setCarwashInventory(prev => prev.map(invItem => invItem.id === cartItem.originalId ? { ...invItem, quantity: Math.max(0, invItem.quantity - cartItem.qty) } : invItem));
+      } else if (cartItem.source === "accesorios") {
+        setAccesoriosInventory(prev => (Array.isArray(prev) ? prev : []).map(invItem => {
+          if (invItem.id !== cartItem.originalId) return invItem;
+          if (invItem.acquisitionMode === "consignacion" && setCuentasPorPagar) {
+            const totalCost = cartItem.qty * (invItem.purchasePrice || 0);
+            if (totalCost > 0) {
+              setCuentasPorPagar(prevCuentas => [{
+                id: Date.now() + Math.random(),
+                proveedor: invItem.proveedor || invItem.brand || "Proveedor de Consignación",
+                concepto: `Consignación - Venta cargada a orden de ${destino?.modulo === "carwash" ? "Carwash" : "Taller"} #${destino?.id}: ${invItem.name} (${cartItem.qty} uds) - Código: ${invItem.code}`,
+                total: totalCost,
+                saldo: totalCost,
+                fecha: new Date().toISOString(),
+                estado: "Pendiente",
+                pagos: []
+              }, ...(prevCuentas || [])]);
+            }
+          }
+          return { ...invItem, quantity: Math.max(0, invItem.quantity - cartItem.qty) };
+        }));
+      }
+    });
+  };
+
   const startCheckout = (e) => {
     e.preventDefault();
     if (cart.length === 0) {
@@ -205,6 +247,21 @@ export default function Tienda({
       }
     });
     if (stockError) return;
+
+    // 🔗 Cargar a una orden abierta: se descuenta el inventario y se cobra al entregar la orden
+    if (ordenDestino) {
+      const ok = cargarItemsAOrden({ destino: ordenDestino, items: cart, origen: "tienda", usuario: usuarioActual?.user, setOrdenes, setCarwash });
+      if (!ok) { alert("No se pudo cargar la venta a la orden."); return; }
+      descontarInventarioCarrito(cart, ordenDestino);
+      alert(`✅ ${formatMoney(cartTotal)} cargados a la orden de ${ordenDestino.modulo === "taller" ? "Taller" : "Carwash"} de ${ordenDestino.cliente} (${ordenDestino.placa || "sin placa"}). Se cobrará al entregar el vehículo.`);
+      setCart([]);
+      setCliente("Cliente General");
+      setTelefono("");
+      setNit("");
+      setNombreFacturacion("");
+      setOrdenDestino(null);
+      return;
+    }
 
     // Open Split Payment Modal
     setCheckoutOrder({
@@ -554,13 +611,31 @@ export default function Tienda({
               <div style={{ display: "flex", gap: "10px" }}>
                 <div style={{ ...styles.inputGroup, flex: 1.5 }}>
                   <label style={styles.label}>Nombre de Cliente</label>
+                  <div style={{ display: "flex", gap: "6px" }}>
                   <input
                     type="text"
                     className="input-field"
                     placeholder="Cliente General"
                     value={cliente}
                     onChange={(e) => setCliente(e.target.value)}
+                    style={{ flex: 1, minWidth: 0 }}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setMostrarOrdenes(true)}
+                    title="Cargar esta venta a una orden abierta de Taller o Carwash"
+                    className="btn btn-ghost"
+                    style={{ padding: "0 10px", fontSize: "0.78rem", fontWeight: 700, color: "#93c5fd", borderColor: "rgba(59,130,246,0.45)", whiteSpace: "nowrap" }}
+                  >
+                    🔗 A orden
+                  </button>
+                  </div>
+                  {ordenDestino && (
+                    <div style={{ marginTop: "6px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "6px 10px", borderRadius: "8px", background: "rgba(59,130,246,0.12)", border: "1px solid rgba(59,130,246,0.4)", fontSize: "0.78rem", color: "#bfdbfe" }}>
+                      <span style={{ minWidth: 0, wordBreak: "break-word" }}>🔗 Se cargará a: <strong>{ordenDestino.modulo === "taller" ? "Taller" : "Carwash"} · {ordenDestino.cliente} · {ordenDestino.placa || "sin placa"}</strong></span>
+                      <button type="button" onClick={() => setOrdenDestino(null)} style={{ background: "none", border: "none", color: "#f87171", cursor: "pointer", fontWeight: 700 }}>Quitar</button>
+                    </div>
+                  )}
                 </div>
                 <div style={{ ...styles.inputGroup, flex: 1 }}>
                   <label style={styles.label}>Teléfono</label>
@@ -635,10 +710,23 @@ export default function Tienda({
                 className="btn btn-secondary"
                 style={{ width: "100%", height: "46px" }}
               >
-                <Coins size={18} /> Proceder al Pago
+                <Coins size={18} /> {ordenDestino ? "Cargar a la orden" : "Proceder al Pago"}
               </button>
             </div>
           </form>
+          {mostrarOrdenes && (
+            <CargarAOrdenModal
+              ordenes={ordenes}
+              carwash={carwash}
+              onClose={() => setMostrarOrdenes(false)}
+              onSeleccionar={(o) => {
+                setOrdenDestino(o);
+                setCliente(o.cliente || "Cliente General");
+                setTelefono(o.telefono || "");
+                setMostrarOrdenes(false);
+              }}
+            />
+          )}
         </div>
       </div>
 
