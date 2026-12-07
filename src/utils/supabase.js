@@ -362,6 +362,46 @@ export const safeParseJSON = (val) => {
 // Queue Manager para operaciones Offline
 const QUEUE_KEY = "sync_queue";
 
+/**
+ * 🛡️ Si una subida anterior falló (red lenta en celular), la cola guarda una copia con los
+ * registros NUEVOS creados en este equipo (órdenes, lavados...). Antes de reemplazar esa copia
+ * o de subir un valor más reciente, se rescatan los registros nuevos que el valor actual ya no
+ * trae, para que no se pierdan. Los registros enviados a la Papelera no se rescatan.
+ */
+const rescatarNuevosDeCola = (key, value) => {
+  try {
+    const actual = safeParseJSON(value);
+    if (!Array.isArray(actual)) return value;
+    const baseLower = String(key || "").replace(/^[a-z0-9-]+_/, "").toLowerCase();
+    if (!LLAVES_PROTEGIDAS.includes(baseLower)) return value;
+    const previo = getOfflineQueue().find(q => q && q.key === key);
+    const enCola = previo ? safeParseJSON(previo.value) : null;
+    if (!Array.isArray(enCola) || enCola.length === 0) return value;
+    const idsActuales = new Set(actual.filter(i => i && i.id !== undefined && i.id !== null).map(i => String(i.id)));
+    const limite = Date.now() - 48 * 60 * 60 * 1000;
+    const tiempo = (i) => {
+      const m = String(i.id || "").match(/(\d{12,})/);
+      const t = m ? parseInt(m[1], 10) : Date.parse(i.updatedAt || i.fecha || "") || 0;
+      return isNaN(t) ? 0 : t;
+    };
+    const faltantes = enCola.filter(i =>
+      i && typeof i === "object" && i.id !== undefined && i.id !== null &&
+      !idsActuales.has(String(i.id)) &&
+      (i._isNewOffline || i.isOfflineCreated) &&
+      tiempo(i) > limite
+    );
+    if (faltantes.length === 0) return value;
+    // La fusión de la app descarta lo que esté en la Papelera
+    if (fusionNube) {
+      const fusionado = fusionNube(baseLower, actual, faltantes, key);
+      if (Array.isArray(fusionado)) return fusionado;
+    }
+    return value;
+  } catch (e) {
+    return value;
+  }
+};
+
 export const getOfflineQueue = () => {
   try {
     const raw = localStorage.getItem(QUEUE_KEY);
@@ -373,8 +413,10 @@ export const getOfflineQueue = () => {
 
 export const addToOfflineQueue = (key, value) => {
   const queue = getOfflineQueue();
+  // 🛡️ No perder registros nuevos que ya estaban esperando en la cola
+  const valorSeguro = rescatarNuevosDeCola(key, value);
   const filtered = queue.filter(q => q.key !== key);
-  filtered.push({ key, value, timestamp: new Date().toISOString() });
+  filtered.push({ key, value: valorSeguro, timestamp: new Date().toISOString() });
   localStorage.setItem(QUEUE_KEY, JSON.stringify(filtered));
 };
 
@@ -423,7 +465,7 @@ export const testSupabaseConnection = async () => {
 export const syncKeyToCloud = async (rawKey, value) => {
   const client = getSupabaseClient();
   const key = scopeCloudKey(rawKey);
-  const cleanVal = safeParseJSON(value);
+  let cleanVal = safeParseJSON(value);
 
   if (!client) {
     addToOfflineQueue(key, cleanVal);
@@ -439,6 +481,18 @@ export const syncKeyToCloud = async (rawKey, value) => {
   const baseKeyLower = key.replace(/^[a-z]+_/, '').toLowerCase();
   const isOrdersKey = baseKeyLower === 'ordenes';
   const isCarwashKey = baseKeyLower === 'carwash';
+
+  // 🛡️ Incluir los registros nuevos que quedaron pendientes en la cola por una subida fallida
+  if (Array.isArray(cleanVal) && LLAVES_PROTEGIDAS.includes(baseKeyLower)) {
+    const conRescatados = rescatarNuevosDeCola(key, cleanVal);
+    if (conRescatados !== cleanVal && Array.isArray(conRescatados)) {
+      value = conRescatados;
+      cleanVal = conRescatados;
+      if (alFusionarNube) {
+        try { alFusionarNube(key, baseKeyLower, conRescatados); } catch (e) { /* solo actualiza la pantalla */ }
+      }
+    }
+  }
 
   // 🛡️ Fusionar con la versión del servidor antes de guardar (ver LLAVES_PROTEGIDAS)
   if (fusionNube && Array.isArray(cleanVal) && LLAVES_PROTEGIDAS.includes(baseKeyLower)) {

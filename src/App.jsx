@@ -3072,6 +3072,7 @@ export default function App() {
           <Carwash 
             carwash={carwash} 
             setCarwash={setCarwashUI} 
+            softDelete={softDelete}
             usuarioActual={usuarioActivo} 
             lavadores={lavadores} 
             ordenes={ordenes}

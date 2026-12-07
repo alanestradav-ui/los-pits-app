@@ -73,6 +73,7 @@ const defaultChecklistItems = [
 export default function Carwash({ 
   carwash = [], 
   setCarwash, 
+  softDelete,
   usuarioActual, 
   lavadores = [], 
   ordenes = [], 
@@ -729,6 +730,10 @@ export default function Carwash({
 
     const nuevo = {
       id: `cw_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+      // 🛡️ Marca de registro nuevo: protege el lavado en este equipo hasta que la nube lo confirme
+      // (evita que una sincronización lenta en celular lo haga desaparecer)
+      _isNewOffline: true,
+      isOfflineCreated: true,
       cliente: cliente.trim(),
       telefono: telefono.trim(),
       nit: nit.trim() || "C/F",
@@ -1597,6 +1602,9 @@ export default function Carwash({
 
   const eliminarLavado = (id) => {
     if (window.confirm("¿Seguro que deseas eliminar este servicio de carwash?")) {
+      // 🗑️ Registrar en la Papelera para que ningún equipo lo vuelva a traer (y se pueda restaurar)
+      const item = (carwash || []).find((c) => c.id === id);
+      if (item && typeof softDelete === "function") softDelete("carwash", item, usuarioActual?.user);
       setCarwash(carwash.filter((c) => c.id !== id));
     }
   };

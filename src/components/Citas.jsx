@@ -581,6 +581,8 @@ export default function Citas({
       const lavadorAsignado = cita.responsable || "";
       const newWash = {
         id: `cw_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+        _isNewOffline: true,
+        isOfflineCreated: true,
         cliente: cita.clienteNombre,
         telefono: cita.clienteTelefono,
         nit: cita.clienteNit || "C/F",
