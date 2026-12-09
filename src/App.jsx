@@ -22,6 +22,7 @@ import VendorQuotes from "./components/VendorQuotes";
 import LoyaltyRewards from "./components/LoyaltyRewards";
 import CustomerPortal from "./components/CustomerPortal";
 import SaaSAdmin from "./components/SaaSAdmin";
+import BotWhatsapp from "./components/BotWhatsapp";
 import Citas from "./components/Citas";
 import InicioMovil from "./components/movil/InicioMovil";
 import { BarraInferiorMovil, MenuMasMovil, modulosPermitidos } from "./components/movil/NavegacionMovil";
@@ -1187,6 +1188,12 @@ export default function App() {
     return Array.isArray(val) ? val : [];
   });
 
+  // 🤖 Configuración y conocimiento del bot de WhatsApp (precios, respuestas, horario, cupos)
+  const [botWhatsapp, setBotWhatsapp] = useState(() => {
+    const val = getTenantLocalStorage("botWhatsapp", null, tenantId);
+    return val && typeof val === "object" && !Array.isArray(val) ? val : null;
+  });
+
   // 🕒 Setters con marca de tiempo por registro para los módulos (la nube usa los setters crudos)
   const setOrdenesUI = useMemo(() => makeStampedSetter(setOrdenes), []);
   const setCarwashUI = useMemo(() => makeStampedSetter(setCarwash), []);
@@ -1600,6 +1607,10 @@ export default function App() {
     globalActiveSetters.activeModules = setActiveModules;
     globalActiveSetters.cotizacionesExpress = setCotizacionesExpress;
     globalActiveSetters.paquetesServicios = setPaquetesServicios;
+    globalActiveSetters.botWhatsapp = (valor) => {
+      // Solo se acepta un objeto de configuración (nunca una lista)
+      if (valor && typeof valor === "object" && !Array.isArray(valor)) setBotWhatsapp(valor);
+    };
     globalActiveSetters.regalosPasesReferidos = setRegalosPasesReferidos;
     globalActiveSetters.cotizacionesRepuestos = setCotizacionesRepuestos;
     globalActiveSetters.payrollHistory = setPayrollHistory;
@@ -1649,7 +1660,8 @@ export default function App() {
       cotizacionesRepuestos,
       payrollHistory,
       nominaMovimientos,
-      paquetesServicios
+      paquetesServicios,
+      botWhatsapp
     };
   }, [
     usuarios,
@@ -1690,7 +1702,8 @@ export default function App() {
     cotizacionesRepuestos,
     payrollHistory,
     nominaMovimientos,
-    paquetesServicios
+    paquetesServicios,
+    botWhatsapp
   ]);
 
   const globalBroadcastChannel = useRef(null);
@@ -1968,7 +1981,7 @@ export default function App() {
       const getScopedKey = (k) => `${activeTenant}_${k}`;
 
       const cloudDataMap = new Map();
-      const allKeysList = Array.from(new Set([...ARRAY_KEYS, "usuarios", "ordenes", "carwash", "parkingEntries", "parkingHistory", "vehiculosVenta", "workshopInventory", "cafeteriaInventory", "cafeteriaSales", "carwashPresets", "carwashInventory", "carwashConsumption", "tiendaSales", "cuentasPorCobrar", "cuentasPorPagar", "fixedCosts", "clientes", "vehiculos", "compras", "toolsInventory", "accesoriosInventory", "papeleraSistema", "cotizacionesRepuestos", "puntosRecompensas", "catalogoPremios", "historialCanjes", "reglasPrograma", "workshopBranding", "activeModules", "cotizacionesExpress", "paquetesServicios"])).filter(k => k !== "systemSnapshots" && k !== "app_data_backup_snapshot");
+      const allKeysList = Array.from(new Set([...ARRAY_KEYS, "usuarios", "ordenes", "carwash", "parkingEntries", "parkingHistory", "vehiculosVenta", "workshopInventory", "cafeteriaInventory", "cafeteriaSales", "carwashPresets", "carwashInventory", "carwashConsumption", "tiendaSales", "cuentasPorCobrar", "cuentasPorPagar", "fixedCosts", "clientes", "vehiculos", "compras", "toolsInventory", "accesoriosInventory", "papeleraSistema", "cotizacionesRepuestos", "puntosRecompensas", "catalogoPremios", "historialCanjes", "reglasPrograma", "workshopBranding", "activeModules", "cotizacionesExpress", "paquetesServicios", "botWhatsapp"])).filter(k => k !== "systemSnapshots" && k !== "app_data_backup_snapshot");
 
       // Build query keys: always scoped. For lospits, also include old unscoped keys for migration
       // (solo en la primera descarga completa; después ya no hace falta bajar esas copias antiguas).
@@ -2478,6 +2491,12 @@ export default function App() {
     setTenantLocalStorage("paquetesServicios", paquetesServicios, tenantId);
     syncToCloud("paquetesServicios", paquetesServicios);
   }, [paquetesServicios, isInitialPullDone]);
+
+  useEffect(() => {
+    if (!isInitialPullDone || !botWhatsapp || typeof botWhatsapp !== "object" || Array.isArray(botWhatsapp)) return;
+    setTenantLocalStorage("botWhatsapp", botWhatsapp, tenantId);
+    syncToCloud("botWhatsapp", botWhatsapp);
+  }, [botWhatsapp, isInitialPullDone]);
 
   useEffect(() => {
     if (!isInitialPullDone) return;
@@ -3426,6 +3445,17 @@ export default function App() {
             carwash={carwash}
             usuarioActual={usuarioActivo}
             usuarios={usuarios}
+          />
+        )}
+
+        {currentTab === "botWhatsapp" && userHasPermission(usuarioActivo, "botWhatsapp") && (
+          <BotWhatsapp
+            botWhatsapp={botWhatsapp}
+            setBotWhatsapp={setBotWhatsapp}
+            carwashPresets={carwashPresets}
+            paquetesServicios={paquetesServicios}
+            workshopInventory={workshopInventory}
+            accesoriosInventory={accesoriosInventory}
           />
         )}
 

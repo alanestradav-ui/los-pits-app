@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import {
   Home, Wrench, Car, Store, LayoutGrid, CalendarClock, Tv, CircleParking, Warehouse, Coffee,
   ShoppingCart, Receipt, Wallet, Users, Gift, Smartphone, ShoppingBag, History, TrendingUp,
-  Settings, Sparkles, Gauge, Search, X, LogOut, RefreshCw, UserCircle2
+  Settings, Sparkles, Gauge, Search, X, LogOut, RefreshCw, UserCircle2, MessageCircle
 } from "lucide-react";
 import { isModuleActive } from "../../utils/modulesConfig";
 import { isSuperAdminSession } from "../../utils/supabase";
@@ -34,6 +34,7 @@ export const MODULOS_MOVIL = [
   { id: "dashboard", label: "Estadísticas", icon: Gauge, grupo: "Administración", color: "#60a5fa" },
   { id: "finanzas", label: "Finanzas", icon: TrendingUp, grupo: "Administración", color: "#34d399" },
   { id: "configuracion", label: "Configuración", icon: Settings, grupo: "Administración", color: "#94a3b8" },
+  { id: "botWhatsapp", label: "Bot WhatsApp", icon: MessageCircle, grupo: "Administración", color: "#25d366" },
   { id: "saasAdmin", label: "Panel SaaS", icon: Sparkles, grupo: "Administración", color: "#e879f9" }
 ];
 

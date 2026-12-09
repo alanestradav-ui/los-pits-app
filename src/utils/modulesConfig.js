@@ -188,7 +188,7 @@ export const MODULE_PRESETS = [
 ];
 
 export const isModuleActive = (moduleId, activeModules) => {
-  if (moduleId === "dashboard" || moduleId === "configuracion" || moduleId === "saasAdmin") return true;
+  if (moduleId === "dashboard" || moduleId === "configuracion" || moduleId === "saasAdmin" || moduleId === "botWhatsapp") return true;
   if (!Array.isArray(activeModules) || activeModules.length === 0) return true; // Si no está configurado o vacío, asumir todos activos
   // 🛡️ CORRUPTION GUARD: If the array contains objects instead of strings, data is corrupted.
   // In this case, assume all modules are active to prevent hiding the entire UI.

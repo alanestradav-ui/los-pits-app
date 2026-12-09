@@ -25,6 +25,7 @@ import {
   Gem,
   Award,
   Sparkles,
+  MessageCircle,
   Smartphone,
   CalendarClock
 } from "lucide-react";
@@ -174,6 +175,12 @@ export default function Sidebar({
       label: "Configuración", 
       icon: Settings, 
       roles: ["admin"] 
+    },
+    {
+      id: "botWhatsapp",
+      label: "Bot WhatsApp",
+      icon: MessageCircle,
+      roles: ["admin"]
     },
     {
       id: "saasAdmin",
